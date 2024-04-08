@@ -1,0 +1,1 @@
+To set necessary vector length edit "-DCAPACITY=..." value in Makefile.
