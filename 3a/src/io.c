@@ -85,7 +85,7 @@ D_TableFind(Table *self) {
 		return EOF;
 	}
 	
-	Table *table = TableFind(self, key);
+	Table *table = TableFindAll(self, key);
 	if (table == NULL) {
 		fprintf(stderr, "\n<ERROR> Memory allocation failure\n");
 		return EALLOC;

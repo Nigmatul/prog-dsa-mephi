@@ -1,10 +1,14 @@
 #include "table.h"
 
+typedef struct Item {
+	uint64_t data;
+} Item;
+
 typedef struct KeySpace {
-	int32_t busy;
+	int8_t busy;
 	uint64_t key;
 	uint64_t release;
-	uint64_t info;
+	Item *info;
 } KeySpace;
 
 typedef struct Table {
@@ -41,6 +45,7 @@ TableDestruct(Table *self) {
 		return;
 	}
 	
+	TableClean(self);
 	if (self->ks != NULL) {
 		free(self->ks);
 	}
@@ -56,39 +61,42 @@ TableClean(Table *self) {
 	}
 
 	for (uint64_t i = 0; i < self->msize; i++) {
-		self->ks[i].busy = False;
+		Item *info = KeySpaceGetInfo(self->ks + i);
+		if (info != NULL) {
+			free(info);
+		}
 	}
 	self->csize = 0;
 }
 
 
 int32_t
-TableInsert(Table *self, uint64_t key, uint64_t info) {
+TableInsert(Table *self, uint64_t key, uint64_t data) {
 	if (self == NULL || self->ks == NULL) {
 		return EBADARG;
 	}
 
-	if (self->csize + 1 > self->msize) {
-		return EOVFL;
+	if (self->csize == self->msize) {
+		TableGarbageCollect(self);
+		if (self->csize == self->msize) {
+			return EOVFL;
+		}
 	}
+
+	Item *info = (Item *) calloc(1, sizeof(Item));
+	if (info == NULL) {
+		return EALLOC;
+	}
+	info->data = data;
+
 	
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == False) {
-			self->ks[i].busy = True;
-			self->ks[i].key = key;
-			self->ks[i].info = info;
-			self->csize++;
-			break;
-		}
-	}
+	KeySpaceSetBusy(self->ks + self->csize, True);
+	KeySpaceSetKey(self->ks + self->csize, key);
+	KeySpaceSetRel(self->ks + self->csize, TableFindLastRel(self, key) + 1);
+	KeySpaceSetInfo(self->ks + self->csize, info);
 
-	uint64_t cnt = 1;
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key) {
-			self->ks[i].release = cnt++;
-		}
-	}
-
+	self->csize++;
+	
 	return EXIT_SUCCESS;
 }
 
@@ -99,10 +107,11 @@ TableRemoveKey(Table *self, uint64_t key) {
 		return EBADARG;
 	}
 
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key) {
-			self->ks[i].busy = False;
-			self->csize--;
+	for (uint64_t i = 0; i < self->csize; i++) {
+		if (KeySpaceGetBusy(self->ks + i) == True && KeySpaceGetKey(self->ks + i) == key) {
+			KeySpaceSetBusy(self->ks + i, False);
+			free(KeySpaceGetInfo(self->ks + i));
+			KeySpaceSetInfo(self->ks + i, NULL);
 		}
 	}
 	
@@ -116,46 +125,70 @@ TableRemove(Table *self, uint64_t key, uint64_t release) {
 		return EBADARG;
 	}
 
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key && self->ks[i].release == release) {
-			self->ks[i].busy = False;
-			self->csize--;
-			break;
-		}
+	KeySpace *item = TableFindElement(self, key, release);
+	if (item == NULL) {
+		return ENFND;
 	}
 
-	uint64_t cnt = 1;
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key) {
-			self->ks[i].release = cnt++;
-		}
-	}
+	KeySpaceSetBusy(item, False);
+	free(KeySpaceGetInfo(item));
+	KeySpaceSetInfo(item, NULL);
 
 	return EXIT_SUCCESS;
 }
 
 
-Table *
-TableFind(const Table *self, uint64_t key) {
+uint64_t
+TableFindLastRel(const Table *self, uint64_t key) {
+	if (self == NULL || self->ks == NULL) {
+		return EBADARG;
+	}
+
+	for (uint64_t i = 1; i <= self->csize; i++) {
+		uint64_t index = self->csize - i;
+		if (KeySpaceGetBusy(self->ks + index) == True && KeySpaceGetKey(self->ks + index) == key) {
+			return KeySpaceGetRel(self->ks + index);
+		}
+	}
+
+	return 0;
+}
+
+
+KeySpace *
+TableFindElement(const Table *self, uint64_t key, uint64_t release) {
 	if (self == NULL || self->ks == NULL) {
 		return NULL;
 	}
 
-	uint64_t cnt = 0;
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key) {
-			cnt++;
+	for (uint64_t i = 0; i < self->csize; i++) {
+		if (KeySpaceGetBusy(self->ks + i) == True && 
+				KeySpaceGetKey(self->ks + i) == key && 
+				KeySpaceGetRel(self->ks + i) == release) {
+			return self->ks + i;
 		}
 	}
 
-	Table *found = TableConstruct(cnt);
+	return NULL;
+}
+
+
+Table *
+TableFindAll(const Table *self, uint64_t key) {
+	if (self == NULL || self->ks == NULL) {
+		return NULL;
+	}
+
+	uint64_t size = TableCountElements(self, key);
+	Table *found = TableConstruct(size);
 	if (found == NULL) {
 		return NULL;
 	}
 
-	for (uint64_t i = 0; i < self->msize; i++) {
-		if (self->ks[i].busy == True && self->ks[i].key == key) {
-			TableInsert(found, key, self->ks[i].info);
+	for (uint64_t i = 0; i < self->csize; i++) {
+		if (KeySpaceGetBusy(self->ks + i) == True && KeySpaceGetKey(self->ks + i) == key) {
+			Item *info = KeySpaceGetInfo(self->ks + i);
+			TableInsert(found, key, info->data);
 		}
 	}
 
@@ -169,47 +202,19 @@ TableGarbageCollect(Table *self) {
 		return EBADARG;
 	}
 
-	if (self->csize != 0) {
-		uint64_t i = 0, j = self->msize - 1;
-		while (i < j) {
-			for ( ; self->ks[i].busy != False && i < j; i++);
-			for ( ; self->ks[j].busy != True && i < j; j--);
-
-			if (i < j) {
-				self->ks[i] = self->ks[j];
-				self->ks[j].busy = False;
+	uint64_t i = 0, j = 0;
+	for (; i < self->csize; i++) {
+		if (KeySpaceGetBusy(self->ks + i) == True) {
+			if (i != j) {
+				self->ks[j] = self->ks[i];
+				KeySpaceSetBusy(self->ks + i, False);
+				KeySpaceSetInfo(self->ks + i, NULL);
 			}
+			j++;
 		}
 	}
+	self->csize = j;
 
-	return EXIT_SUCCESS;
-}
-
-
-int32_t
-TablePrint(const Table *self) {
-	if (self == NULL || self->ks == NULL) {
-		return EBADARG;
-	}
-
-	if (self->msize == 0) {
-		return EXIT_SUCCESS;
-	}
-
-	printf("\n<------------------------------------->\n");
-	printf("Msize = %lu\nCsize = %lu\n", self->msize, self->csize);
-	printf("<------------------------------------->\n");
-		for (uint64_t i = 0; i < self->msize; i++) {
-		printf("№%lu\t||%-6d|%-6lu|%-6lu|%-6lu||\n", 
-			i, 							 
-			self->ks[i].busy, 
-			self->ks[i].key, 
-			self->ks[i].release, 
-			self->ks[i].info
-		);
-		printf("<------------------------------------->\n");
-	}
-	printf("\n");
 	return EXIT_SUCCESS;
 }
 
@@ -225,13 +230,13 @@ TableImport(Table *self, const char *filename) {
 		return EFOPEN;
 	}
 
-	uint64_t key = 0, info = 0;
+	uint64_t key = 0, data = 0;
 	TableClean(self);
 	char *line = NULL;
 	while ((line = readline(NULL, istream)) != NULL) {
 		if (checkLine(line, PATTERN) == EXIT_SUCCESS) {
-			if (parse(line, &key, &info) == EXIT_SUCCESS) {
-				int32_t code = TableInsert(self, key, info);
+			if (parse(line, &key, &data) == EXIT_SUCCESS) {
+				int32_t code = TableInsert(self, key, data);
 				if (code != EXIT_SUCCESS) {
 					fclose(istream);
 					free(line);
@@ -249,6 +254,128 @@ TableImport(Table *self, const char *filename) {
 	fclose(istream);
 	return EXIT_SUCCESS;
 }
+
+
+int32_t
+TablePrint(const Table *self) {
+	if (self == NULL || self->ks == NULL) {
+		return EBADARG;
+	}
+
+	if (self->msize == 0) {
+		return EXIT_SUCCESS;
+	}
+
+	printf("\n<------------------------------------->\n");
+	printf("Msize = %lu\nCsize = %lu\n", self->msize, self->csize);
+	printf("<------------------------------------->\n");
+	
+	for (uint64_t i = 0; i < self->msize; i++) {
+		KeySpace *item = self->ks + i;
+		printf("№%lu\t||%-6d|%-6lu|%-6lu|%-6lu||\n", 
+			i, 							 
+			item->busy, 
+			item->key, 
+			item->release, 
+			(item->info == NULL ? 0 : item->info->data)
+		);
+		printf("<------------------------------------->\n");
+	}
+	printf("\n");
+	return EXIT_SUCCESS;
+}
+
+
+uint64_t
+TableCountElements(const Table *self, uint64_t key) {
+	uint64_t cnt = 0;
+	for (uint64_t i = 0; i < self->csize; i++) {
+		if (KeySpaceGetBusy(self->ks + i) == True && KeySpaceGetKey(self->ks + i) == key) {
+			cnt++;
+		}
+	}
+
+	return cnt;
+}
+
+// <---------------------------------------------->
+int32_t
+KeySpaceSetBusy(KeySpace *item, int8_t busy) {
+	if (item == NULL) {
+		return EBADARG;
+	}
+
+	item->busy = busy;
+	return EXIT_SUCCESS;
+}
+
+
+int32_t
+KeySpaceSetKey(KeySpace *item, uint64_t key) {
+	if (item == NULL) {
+		return EBADARG;
+	}
+
+	item->key = key;
+	return EXIT_SUCCESS;
+}
+
+int32_t
+KeySpaceSetRel(KeySpace *item, uint64_t release) {
+	if (item == NULL) {
+		return EBADARG;
+	}
+
+	item->release = release;
+	return EXIT_SUCCESS;
+}
+
+int32_t
+KeySpaceSetInfo(KeySpace *item, Item *info) {
+	if (item == NULL) {
+		return EBADARG;
+	}
+	
+	item->info = info;
+	return EXIT_SUCCESS;
+}
+
+int8_t
+KeySpaceGetBusy(KeySpace *item) {
+	if (item == NULL) {
+		return 0;
+	}
+
+	return item->busy;
+}
+
+uint64_t
+KeySpaceGetKey(KeySpace *item) {
+	if (item == NULL) {
+		return 0;
+	}
+
+	return item->key;
+}
+
+uint64_t
+KeySpaceGetRel(KeySpace *item) {
+	if (item == NULL) {
+		return 0;
+	}
+
+	return item->release;
+}
+
+Item *
+KeySpaceGetInfo(KeySpace *item) {
+	if (item == NULL) {
+		return NULL;
+	}
+	
+	return item->info;
+}
+
 
 /* PARSE */
 /* ################################################################### */

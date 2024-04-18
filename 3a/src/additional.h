@@ -11,7 +11,7 @@
 
 enum { False = 0, True = 1 };
 
-enum { EBADARG = -1001, EOVFL, EALLOC, EFOPEN, EREGEX };
+enum { EBADARG = -1001, EOVFL, EALLOC, EFOPEN, EREGEX, ENFND};
 
 char * readline(const char *prompt, FILE *stream);
 int32_t getInt(int64_t *x, const char *prompt, int32_t (*filter)(int64_t x));
