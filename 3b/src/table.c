@@ -9,7 +9,6 @@ typedef struct keyspace {
 typedef struct table {
   uint64_t csize;
   uint64_t msize;
-  uint64_t step;
   uint64_t seed;
   keyspace_t *ks;
 
@@ -48,14 +47,13 @@ uint64_t hash(const char *key, uint64_t seed) { // Polynomial hash
   return result;
 }
 
-table_t *table_construct(uint64_t msize, uint64_t step) {
+table_t *table_construct(uint64_t msize) {
   table_t *self = (table_t *)calloc(1, sizeof(table_t));
   if (self == NULL) {
     return NULL;
   }
 
   self->msize = msize;
-  self->step = step;
   self->seed = find_prime(43 + msize);
   self->ks = (keyspace_t *)calloc(msize, sizeof(keyspace_t));
   if (self->ks == NULL && msize != 0) {
@@ -165,7 +163,7 @@ keyspace_t *table_find_iternal(const table_t *self, const char *key) {
     if (state == EMPTY) {
       return NULL;
     } else if (state == DELETED) {
-      index = (index + i * self->step) % self->msize;
+      index = (index + 1) % self->msize;
     } else if (state == BUSY) {
       const char *k = get_key(self->ks + index);
       if (strcmp(k, key) == EXIT_SUCCESS) {
@@ -187,7 +185,7 @@ keyspace_t *table_find_free(const table_t *self, const char *key) {
     int8_t state = get_state(self->ks + index);
 
     if (state == BUSY) {
-      index = (index + i * self->step) % self->msize;
+      index = (index + 1) % self->msize;
     } else {
       return self->ks + index;
     }
@@ -202,7 +200,7 @@ int32_t table_rehash(table_t *self) {
   }
   uint64_t newsize = find_prime(self->msize);
 
-  table_t *table = table_construct(newsize, self->step);
+  table_t *table = table_construct(newsize);
   if (table == NULL) {
     return EALLOC;
   }
@@ -241,7 +239,6 @@ int32_t table_print(const table_t *self) {
 
   printf("csize = %lu\n", get_csize(self));
   printf("msize = %lu\n", get_msize(self));
-  printf("step = %lu\n", get_step(self));
   printf("seed = %lu\n\n", get_seed(self));
 
   for (uint64_t i = 0; i < get_msize(self); i++) {
@@ -461,14 +458,6 @@ uint64_t get_msize(const table_t *self) {
   }
 
   return self->msize;
-}
-
-uint64_t get_step(const table_t *self) {
-  if (self == NULL) {
-    return 0;
-  }
-
-  return self->step;
 }
 
 uint64_t get_seed(const table_t *self) {

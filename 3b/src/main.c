@@ -50,16 +50,11 @@ int32_t dialog(table_t *self) {
 
 int32_t main(void) {
   int64_t msize = 0;
-  int64_t step = 0;
   if (get_int(&msize, "> Enter MSIZE: ", check_positive) == EOF) {
     return EOF;
   }
 
-  if (get_int(&step, "> Enter STEP: ", check_positive) == EOF) {
-    return EOF;
-  }
-
-  table_t *table = table_construct(msize, step);
+  table_t *table = table_construct(msize);
   if (table == NULL) {
     fprintf(stderr, "\n<ERROR> Memory allocation failure\n");
     return EALLOC;

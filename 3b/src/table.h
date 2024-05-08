@@ -31,7 +31,7 @@ typedef struct item {
 typedef struct keyspace keyspace_t;
 typedef struct table table_t;
 
-table_t *table_construct(uint64_t msize, uint64_t step);
+table_t *table_construct(uint64_t msize);
 void table_destruct(table_t *self);
 
 void table_clean(table_t *self);
@@ -58,7 +58,6 @@ int32_t set_data(table_t *self, const char *key, uint64_t data);
 uint64_t get_data(const table_t *self, const char *key);
 uint64_t get_csize(const table_t *self);
 uint64_t get_msize(const table_t *self);
-uint64_t get_step(const table_t *self);
 uint64_t get_seed(const table_t *self);
 
 int8_t get_state(const keyspace_t *self);
