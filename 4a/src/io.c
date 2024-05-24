@@ -267,7 +267,8 @@ int32_t d_bintree_txt_import(bintree_t *self) {
   int64_t cleanup = False;
   if (get_root(self) != NULL) {
     fget_int(stdin, &cleanup,
-             "> Do you want to override tree? Type (0/1): ", check_bool);
+             "> Do you want to override tree? [\"YES\" - 1]/[\"NO\" - 0]: ",
+             check_bool);
   }
 
   if (cleanup == True) {
@@ -325,7 +326,8 @@ int32_t d_bintree_bin_import(bintree_t *self) {
   int64_t cleanup = False;
   if (get_root(self) != NULL) {
     fget_int(stdin, &cleanup,
-             "> Do you want to override tree? Type (0/1): ", check_bool);
+             "> Do you want to override tree? [\"YES\" - 1]/[\"NO\" - 0]: ",
+             check_bool);
   }
 
   if (cleanup == True) {
@@ -375,16 +377,46 @@ int32_t d_bintree_profiling(bintree_t *self) {
     return EBADARG;
   }
 
-  int64_t elements = 0;
-  if (fget_int(stdin, &elements, "> Enter ELEMENTS: ", check) == EOF) {
+  int64_t flag = False;
+  if (fget_int(stdin, &flag, "> Profile find()? [\"YES\" - 1]/[\"NO\" - 0]: ",
+               check_bool) == EOF) {
     return EOF;
   }
 
-  uint64_t avg = bintree_profiling(self, elements);
+  if (flag) {
+    bintree_profiling_find(self);
+  }
 
-  printf("\n<------STATS------>\n");
-  printf("Average searching time is %ld nanoseconds\n", avg);
-  printf("<------STATS------>\n");
+  flag = False;
+  if (fget_int(stdin, &flag, "> Profile insert()? [\"YES\" - 1]/[\"NO\" - 0]: ",
+               check_bool) == EOF) {
+    return EOF;
+  }
+
+  if (flag) {
+    bintree_profiling_insert(self);
+  }
+
+  flag = False;
+  if (fget_int(stdin, &flag, "> Profile remove()? [\"YES\" - 1]/[\"NO\" - 0]: ",
+               check_bool) == EOF) {
+    return EOF;
+  }
+
+  if (flag) {
+    bintree_profiling_remove(self);
+  }
+
+  flag = False;
+  if (fget_int(stdin, &flag,
+               "> Profile traverse()? [\"YES\" - 1]/[\"NO\" - 0]: ",
+               check_bool) == EOF) {
+    return EOF;
+  }
+
+  if (flag) {
+    bintree_profiling_traverse(self);
+  }
 
   return EXIT_SUCCESS;
 }
@@ -394,7 +426,27 @@ int32_t d_bintree_extra_task(bintree_t *self) {
     return EBADARG;
   }
 
-  char *filename = readline(stdin, "> Enter FILENAME: ");
+  int64_t flag = False;
+  if (fget_int(stdin, &flag,
+               "> Do you want to create bin file? [\"YES\" - 1]/[\"NO\" - 0]: ",
+               check_bool) == EOF) {
+    return EOF;
+  }
+
+  char *filename = NULL;
+
+  if (flag == True) {
+    filename = readline(stdin, "> Enter FILENAME to create: ");
+    if (filename == NULL) {
+      return EOF;
+    }
+
+    bin_print(filename);
+    free(filename);
+    filename = NULL;
+  }
+
+  filename = readline(stdin, "> Enter FILENAME to read data for extra task: ");
   if (filename == NULL) {
     return EOF;
   }

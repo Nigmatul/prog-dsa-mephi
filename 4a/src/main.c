@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <time.h>
 
 #include "additional.h"
 #include "bintree.h"
@@ -63,6 +64,7 @@ int32_t dialog(bintree_t *self) {
 }
 
 int32_t main(void) {
+  printf("%ld\n", CLOCKS_PER_SEC);
   bintree_t *table = bintree_construct();
   if (table == NULL) {
     fprintf(stderr, "\n<ERROR> Memory allocation failure\n");

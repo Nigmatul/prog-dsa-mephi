@@ -310,6 +310,7 @@ int32_t bintree_print(const bintree_t *self) {
 
 int32_t bintree_subtree_print(const node_t *node, uint32_t level,
                               uint8_t side) {
+
   static uint8_t flags[MAX_LEVELS] = {0};
 
   node_t *par = get_parent(node);
@@ -358,7 +359,7 @@ int32_t bintree_print_at(const node_t *node) {
 }
 
 int32_t bintree_print_graphviz(const bintree_t *self, const char *filename) {
-  if (self == NULL) {
+  if (self == NULL || filename == NULL) {
     return EBADARG;
   }
 
@@ -373,6 +374,7 @@ int32_t bintree_print_graphviz(const bintree_t *self, const char *filename) {
   fprintf(ostream, "\trankdir=\"TB\"\n");
 
   bintree_node_print_graphviz(self, root, ostream);
+  bintree_thread_print_graphviz(self, ostream);
 
   fprintf(ostream, "}\n");
   fclose(ostream);
@@ -393,7 +395,7 @@ int32_t bintree_print_graphviz(const bintree_t *self, const char *filename) {
 int32_t bintree_node_print_graphviz(const bintree_t *self, const node_t *node,
                                     FILE *ostream) {
 
-  if (node == NULL || ostream == NULL) {
+  if (self == NULL || node == NULL || ostream == NULL) {
     return EBADARG;
   }
 
@@ -413,6 +415,38 @@ int32_t bintree_node_print_graphviz(const bintree_t *self, const node_t *node,
 
   bintree_node_print_graphviz(self, l, ostream);
   bintree_node_print_graphviz(self, r, ostream);
+
+  return EXIT_SUCCESS;
+}
+
+int32_t bintree_thread_print_graphviz(const bintree_t *self, FILE *ostream) {
+  if (self == NULL || ostream == NULL) {
+    return EBADARG;
+  }
+
+  node_t *node = bintree_findmin(self);
+  while (node != NULL) {
+    // node_t *pred = get_pred(node);
+    node_t *succ = get_succ(node);
+    uint64_t c = bintree_find_index(self, node);
+    // uint64_t p = bintree_find_index(self, pred);
+    uint64_t s = bintree_find_index(self, succ);
+    /*
+        if (pred != NULL) {
+          fprintf(ostream,
+                  "\te%luv%lu->e%luv%lu [color=\"orange\",
+       style=\"dotted\"];\n", get_key(node), c, get_key(pred), p);
+        }
+    */
+    if (succ != NULL) {
+      fprintf(ostream,
+              "\te%luv%lu->e%luv%lu [color=\"orange\", style=\"dotted\", "
+              "dir=\"both\"];\n",
+              get_key(node), c, get_key(succ), s);
+    }
+
+    node = get_succ(node);
+  }
 
   return EXIT_SUCCESS;
 }
@@ -473,7 +507,7 @@ int32_t bintree_txt_export(const bintree_t *self, const char *filename) {
   node_t *curr = get_root(self);
 
   uint64_t key = get_key(curr);
-  uint64_t data = (get_info(curr) == NULL ? 0 : get_info(curr)->data);
+  uint64_t data = get_data(curr);
 
   fprintf(ostream, "%lu\n%lu\n", key, data);
   while (curr != NULL) {
@@ -481,16 +515,14 @@ int32_t bintree_txt_export(const bintree_t *self, const char *filename) {
         get_right(curr) != stopper_right) {
 
       key = get_key(get_left(curr));
-      data =
-          (get_info(get_left(curr)) == NULL ? 0
-                                            : get_info(get_left(curr))->data);
+      data = get_data(get_left(curr));
+
       fprintf(ostream, "%lu\n%lu\n", key, data);
       curr = curr->left;
     } else if (curr->right != NULL && curr->right != stopper_right) {
       key = get_key(get_right(curr));
-      data =
-          (get_info(get_right(curr)) == NULL ? 0
-                                             : get_info(get_right(curr))->data);
+      data = get_data(get_right(curr));
+
       fprintf(ostream, "%lu\n%lu\n", key, data);
       curr = curr->right;
     } else {
@@ -562,7 +594,7 @@ int32_t bintree_bin_export(const bintree_t *self, const char *filename) {
   node_t *curr = get_root(self);
 
   uint64_t key = get_key(curr);
-  uint64_t data = (get_info(curr) == NULL ? 0 : get_info(curr)->data);
+  uint64_t data = get_data(curr);
 
   fwrite(&key, sizeof(uint64_t), 1, ostream);
   fwrite(&data, sizeof(uint64_t), 1, ostream);
@@ -571,17 +603,15 @@ int32_t bintree_bin_export(const bintree_t *self, const char *filename) {
         get_right(curr) != stopper_right) {
 
       key = get_key(get_left(curr));
-      data =
-          (get_info(get_left(curr)) == NULL ? 0
-                                            : get_info(get_left(curr))->data);
+      data = get_data(get_left(curr));
+
       fwrite(&key, sizeof(uint64_t), 1, ostream);
       fwrite(&data, sizeof(uint64_t), 1, ostream);
       curr = curr->left;
     } else if (curr->right != NULL && curr->right != stopper_right) {
       key = get_key(get_right(curr));
-      data =
-          (get_info(get_right(curr)) == NULL ? 0
-                                             : get_info(get_right(curr))->data);
+      data = get_data(get_right(curr));
+
       fwrite(&key, sizeof(uint64_t), 1, ostream);
       fwrite(&data, sizeof(uint64_t), 1, ostream);
       curr = curr->right;
@@ -600,38 +630,219 @@ int32_t bintree_bin_export(const bintree_t *self, const char *filename) {
   return EXIT_SUCCESS;
 }
 
-uint64_t bintree_search_time(const bintree_t *self, uint64_t key) {
-  clock_t start, diff;
-  start = clock();
-  bintree_find(self, key, 0);
-  diff = clock() - start;
-  return diff * 1000000000 / CLOCKS_PER_SEC;
-}
-
-uint64_t bintree_profiling(bintree_t *self, uint64_t elements) {
+int32_t bintree_profiling_find(bintree_t *self) {
   if (self == NULL) {
     return EBADARG;
   }
 
-  bintree_clean(self);
+  FILE *ostream = fopen("profiling_find.txt", "w");
+  if (ostream == NULL) {
+    return EFOPEN;
+  }
 
   srand(time(0));
-  for (uint64_t i = 0; i < elements; i++) {
-    uint64_t key = rand();
-    bintree_insert(self, key, 0);
+  uint64_t avg = 0;
+
+  for (uint64_t i = 10000; i <= BOARDER; i += 10000) {
+    uint64_t total = 0;
+    uint64_t max = 0;
+    uint64_t min = UINT64_MAX;
+
+    for (uint64_t j = 0; j < ROUNDS; j++) {
+      bintree_clean(self);
+
+      for (uint64_t k = 0; k < i; k++) {
+        uint64_t key = rand();
+        bintree_insert(self, key, 0);
+      }
+
+      uint64_t randoms[LOAD];
+      for (uint64_t k = 0; k < LOAD; k++) {
+        randoms[k] = rand();
+      }
+
+      clock_t start, diff;
+      uint64_t time = 0;
+      start = clock();
+      for (uint64_t k = 0; k < LOAD; k++) {
+        bintree_find(self, randoms[k], 0);
+      }
+      diff = clock() - start;
+      time = diff * 1000000 / CLOCKS_PER_SEC; // microseconds
+      max = MAX(time, max);
+      min = MIN(time, min);
+      total += time;
+    }
+
+    avg = (i == 0 ? 0 : total / ROUNDS);
+    fprintf(ostream, "%lu\n", avg);
+    printf("Done %lu!\n", i);
   }
 
-  uint64_t total = 0;
-  for (uint64_t i = 0; i < elements; i++) {
-    uint64_t key = rand();
-    total += bintree_search_time(self, key);
+  fclose(ostream);
+
+  return EXIT_SUCCESS;
+}
+
+int32_t bintree_profiling_insert(bintree_t *self) {
+  if (self == NULL) {
+    return EBADARG;
   }
 
-  uint64_t avg = (elements == 0 ? 0 : total / elements);
+  FILE *ostream = fopen("profiling_insert.txt", "w");
+  if (ostream == NULL) {
+    return EFOPEN;
+  }
 
-  // bintree_clean(self);
+  srand(time(0));
+  uint64_t avg = 0;
 
-  return avg;
+  for (uint64_t i = 10000; i <= BOARDER; i += 10000) {
+    uint64_t total = 0;
+    uint64_t max = 0;
+    uint64_t min = UINT64_MAX;
+
+    for (uint64_t j = 0; j < ROUNDS; j++) {
+      bintree_clean(self);
+
+      for (uint64_t k = 0; k < i; k++) {
+        uint64_t key = rand();
+        bintree_insert(self, key, 0);
+      }
+
+      uint64_t randoms[LOAD];
+      for (uint64_t k = 0; k < LOAD; k++) {
+        randoms[k] = rand();
+      }
+
+      clock_t start, diff;
+      uint64_t time = 0;
+      start = clock();
+      for (uint64_t k = 0; k < LOAD; k++) {
+        bintree_insert(self, randoms[k], 0);
+      }
+      diff = clock() - start;
+      time = diff * 1000000 / CLOCKS_PER_SEC; // microseconds
+      max = MAX(time, max);
+      min = MIN(time, min);
+      total += time;
+    }
+
+    avg = (i == 0 ? 0 : total / ROUNDS);
+    fprintf(ostream, "%lu\n", avg);
+    printf("Done %lu!\n", i);
+  }
+
+  fclose(ostream);
+
+  return EXIT_SUCCESS;
+}
+
+int32_t bintree_profiling_remove(bintree_t *self) {
+  if (self == NULL) {
+    return EBADARG;
+  }
+
+  FILE *ostream = fopen("profiling_remove.txt", "w");
+  if (ostream == NULL) {
+    return EFOPEN;
+  }
+
+  srand(time(0));
+  uint64_t avg = 0;
+
+  for (uint64_t i = 10000; i <= BOARDER; i += 10000) {
+    uint64_t total = 0;
+    uint64_t max = 0;
+    uint64_t min = UINT64_MAX;
+
+    for (uint64_t j = 0; j < ROUNDS; j++) {
+      bintree_clean(self);
+
+      for (uint64_t k = 0; k < i; k++) {
+        uint64_t key = rand();
+        bintree_insert(self, key, 0);
+      }
+
+      uint64_t randoms[LOAD];
+      for (uint64_t k = 0; k < LOAD; k++) {
+        randoms[k] = rand();
+      }
+
+      clock_t start, diff;
+      uint64_t time = 0;
+      start = clock();
+      for (uint64_t k = 0; k < LOAD; k++) {
+        bintree_remove(self, randoms[k], 0);
+      }
+      diff = clock() - start;
+      time = diff * 1000000 / CLOCKS_PER_SEC; // microseconds
+      max = MAX(time, max);
+      min = MIN(time, min);
+      total += time;
+    }
+
+    avg = (i == 0 ? 0 : total / ROUNDS);
+    fprintf(ostream, "%lu\n", avg);
+    printf("Done %lu!\n", i);
+  }
+
+  fclose(ostream);
+
+  return EXIT_SUCCESS;
+}
+
+int32_t bintree_profiling_traverse(bintree_t *self) {
+  if (self == NULL) {
+    return EBADARG;
+  }
+
+  FILE *ostream = fopen("profiling_traverse.txt", "w");
+  if (ostream == NULL) {
+    return EFOPEN;
+  }
+
+  srand(time(0));
+  uint64_t avg = 0;
+
+  for (uint64_t i = 10000; i < BOARDER; i += 10000) {
+    uint64_t total = 0;
+    uint64_t max = 0;
+    uint64_t min = UINT64_MAX;
+
+    for (uint64_t j = 0; j < ROUNDS; j++) {
+      bintree_clean(self);
+
+      for (uint64_t k = 0; k < i; k++) {
+        uint64_t key = rand();
+        bintree_insert(self, key, 0);
+      }
+
+      node_t *node = bintree_findmin(self);
+
+      clock_t start, diff;
+      uint64_t time = 0;
+      start = clock();
+      for (uint64_t k = 0; k < LOAD; k++) {
+        while (node != NULL) {
+          node = get_succ(node);
+        }
+      }
+      diff = clock() - start;
+      time = diff * 1000000 / CLOCKS_PER_SEC;
+      max = MAX(time, max);
+      min = MIN(time, min);
+      total += time;
+    }
+
+    avg = (i == 0 ? 0 : total / ROUNDS);
+    fprintf(ostream, "%lu\n", avg);
+    printf("Done %lu!\n", i);
+  }
+
+  fclose(ostream);
+
+  return EXIT_SUCCESS;
 }
 
 int32_t bintree_extra_task(bintree_t *self, const char *filename) {
@@ -651,6 +862,8 @@ int32_t bintree_extra_task(bintree_t *self, const char *filename) {
     fclose(istream);
     return EFOPEN;
   }
+
+  bintree_clean(self);
 
   int32_t code = EXIT_SUCCESS;
   uint64_t key = 0;
@@ -711,6 +924,14 @@ info_t *get_info(const node_t *self) {
   }
 
   return self->info;
+}
+
+uint64_t get_data(const node_t *self) {
+  if (self == NULL || self->info == NULL) {
+    return 0;
+  }
+
+  return self->info->data;
 }
 
 node_t *get_parent(const node_t *self) {
@@ -780,6 +1001,16 @@ int32_t set_info(node_t *self, info_t *info) {
   }
 
   self->info = info;
+
+  return EXIT_SUCCESS;
+}
+
+int32_t set_data(node_t *self, uint64_t data) {
+  if (self == NULL || self->info == NULL) {
+    return EBADARG;
+  }
+
+  self->info->data = data;
 
   return EXIT_SUCCESS;
 }

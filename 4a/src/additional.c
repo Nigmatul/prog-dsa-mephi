@@ -160,3 +160,34 @@ int32_t check_line(const char *line, const char *pattern) {
   regfree(&exp);
   return EXIT_SUCCESS;
 }
+
+int32_t bin_print(const char *filename) {
+  if (filename == NULL) {
+    return EBADARG;
+  }
+
+  int64_t elements = 0;
+  if (fget_int(stdin, &elements, "> Enter amount of nums: ", check) == EOF) {
+    return EOF;
+  }
+
+  FILE *ostream = fopen(filename, "wb");
+  if (ostream == NULL) {
+    return EFOPEN;
+  }
+
+  fwrite(BINFORMAT, sizeof(char), strlen(BINFORMAT), ostream);
+
+  for (int64_t i = 0; i < elements; i++) {
+    int64_t num = 0;
+    if (fget_int(stdin, &num, "> Enter num: ", check) == EOF) {
+      return EOF;
+    }
+
+    fwrite(&num, sizeof(uint64_t), 1, ostream);
+  }
+
+  fclose(ostream);
+
+  return EXIT_SUCCESS;
+}
