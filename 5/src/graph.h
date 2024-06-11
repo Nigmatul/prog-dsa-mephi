@@ -41,14 +41,16 @@ int32_t clean_graph(graph_t *self);
 
 /*----------| MAIN FUNCTIONS |----------*/
 int32_t insert_vertice(graph_t *self, const char *id, uint64_t port);
-int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2);
+int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2,
+                    uint64_t id);
 int32_t insert_allowed(graph_t *self, const char *id_v1, const char *id_v2,
-                       uint64_t port);
+                       uint64_t port, uint64_t id);
 
 int32_t remove_vertice(graph_t *self, const char *id);
-int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2);
+int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2,
+                    uint64_t id);
 int32_t remove_allowed(graph_t *self, const char *id_v1, const char *id_v2,
-                       uint64_t port);
+                       uint64_t port, uint64_t id);
 
 vertice_t *find_vertice(graph_t *self, const char *id);
 
@@ -57,20 +59,23 @@ int32_t print_graph_graphviz(graph_t *self, const char *filename);
 int32_t print_vertice_graphviz(vertice_t *self, FILE *ostream);
 int32_t print_edges_graphviz(graph_t *self, vertice_t *v, FILE *ostream);
 
-int32_t shortest_path(graph_t *self, const char *v1, const char *v2);
+int32_t shortest_path(graph_t *self, const char *v1, const char *v2,
+                      uint64_t port);
 int32_t print_shortest_path(graph_t *self, vertice_t *v1, vertice_t *v2,
                             uint64_t index_v1, uint64_t index_v2,
                             vertice_t **paths);
-int32_t bellman_ford(graph_t *self, uint64_t *distances, vertice_t **paths);
+int32_t bellman_ford(graph_t *self, uint64_t *distances, vertice_t **paths,
+                     uint64_t port);
 int32_t graph_relax(graph_t *self, vertice_t *v1, vertice_t *v2,
                     uint64_t *distances, vertice_t **paths);
 
 int32_t graph_print_BFS(graph_t *self, vertice_t *v, uint64_t *distances,
-                        vertice_t **paths);
+                        vertice_t **paths, uint64_t port);
 
-int32_t graph_traverse(graph_t *self, const char *id);
+int32_t graph_traverse(graph_t *self, const char *id, uint64_t port,
+                       uint64_t allowed);
 int32_t graph_BFS_allowed(graph_t *self, vertice_t *v, uint64_t *distances,
-                          int32_t *colors);
+                          int32_t *colors, uint64_t allowed);
 
 int32_t graph_BFS(graph_t *self, vertice_t *v, uint64_t *distances,
                   int32_t *colors);
@@ -90,6 +95,7 @@ char *get_id(const vertice_t *self);
 uint64_t get_port(const vertice_t *self);
 edge_t *get_head(const vertice_t *self);
 
+uint64_t get_edge_id(const edge_t *self);
 vertice_t *get_end(const edge_t *self);
 uint64_t get_allowed_size(const edge_t *self);
 uint64_t *get_allowed(const edge_t *self);
@@ -108,6 +114,7 @@ int32_t set_id(vertice_t *self, char *id);
 int32_t set_port(vertice_t *self, uint64_t port);
 int32_t set_head(vertice_t *self, edge_t *head);
 
+int32_t set_edge_id(edge_t *self, uint64_t id);
 int32_t set_end(edge_t *self, vertice_t *end);
 int32_t set_allowed_size(edge_t *self, uint64_t size);
 int32_t set_allowed(edge_t *self, uint64_t *allowed);

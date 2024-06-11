@@ -8,6 +8,7 @@ typedef struct vertice {
 } vertice_t;
 
 typedef struct edge {
+  uint64_t id;
   vertice_t *end;
   uint64_t size;
   uint64_t *allowed;
@@ -166,7 +167,8 @@ int32_t insert_vertice(graph_t *self, const char *id, uint64_t port) {
   return EXIT_SUCCESS;
 }
 
-int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2) {
+int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2,
+                    uint64_t id) {
   if (self == NULL || id_v1 == NULL || id_v2 == NULL) {
     return BadArgumentError;
   }
@@ -182,7 +184,7 @@ int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2) {
   }
 
   edge_t *curr = get_head(v1);
-  while (curr != NULL && get_end(curr) != v2) {
+  while (curr != NULL && (get_end(curr) != v2 || id != get_edge_id(curr))) {
     curr = get_next(curr);
   }
 
@@ -201,6 +203,9 @@ int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2) {
     return MemoryAllocationError;
   }
 
+  set_edge_id(edge_from_v1, id);
+  set_edge_id(edge_from_v2, id);
+
   set_end(edge_from_v1, v2);
   set_next(edge_from_v1, get_head(v1));
   set_head(v1, edge_from_v1);
@@ -213,7 +218,7 @@ int32_t insert_edge(graph_t *self, const char *id_v1, const char *id_v2) {
 }
 
 int32_t insert_allowed(graph_t *self, const char *id_v1, const char *id_v2,
-                       uint64_t port) {
+                       uint64_t port, uint64_t id) {
 
   if (self == NULL || id_v1 == NULL || id_v2 == NULL) {
     return BadArgumentError;
@@ -230,12 +235,14 @@ int32_t insert_allowed(graph_t *self, const char *id_v1, const char *id_v2,
   }
 
   edge_t *curr_v1 = get_head(v1);
-  while (curr_v1 != NULL && get_end(curr_v1) != v2) {
+  while (curr_v1 != NULL &&
+         (get_end(curr_v1) != v2 || id != get_edge_id(curr_v1))) {
     curr_v1 = get_next(curr_v1);
   }
 
   edge_t *curr_v2 = get_head(v2);
-  while (curr_v2 != NULL && get_end(curr_v2) != v1) {
+  while (curr_v2 != NULL &&
+         (get_end(curr_v2) != v1 || id != get_edge_id(curr_v2))) {
     curr_v2 = get_next(curr_v2);
   }
 
@@ -322,7 +329,8 @@ int32_t remove_vertice(graph_t *self, const char *id) {
   return EXIT_SUCCESS;
 }
 
-int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2) {
+int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2,
+                    uint64_t id) {
   if (self == NULL || id_v1 == NULL || id_v2 == NULL) {
     return BadArgumentError;
   }
@@ -339,14 +347,16 @@ int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2) {
 
   edge_t *prev_v1 = NULL;
   edge_t *curr_v1 = get_head(v1);
-  while (curr_v1 != NULL && get_end(curr_v1) != v2) {
+  while (curr_v1 != NULL &&
+         (get_end(curr_v1) != v2 || id != get_edge_id(curr_v1))) {
     prev_v1 = curr_v1;
     curr_v1 = get_next(curr_v1);
   }
 
   edge_t *prev_v2 = NULL;
   edge_t *curr_v2 = get_head(v2);
-  while (curr_v2 != NULL && get_end(curr_v2) != v1) {
+  while (curr_v2 != NULL &&
+         (get_end(curr_v2) != v1 || id != get_edge_id(curr_v2))) {
     prev_v2 = curr_v2;
     curr_v2 = get_next(curr_v2);
   }
@@ -374,7 +384,7 @@ int32_t remove_edge(graph_t *self, const char *id_v1, const char *id_v2) {
 }
 
 int32_t remove_allowed(graph_t *self, const char *id_v1, const char *id_v2,
-                       uint64_t port) {
+                       uint64_t port, uint64_t id) {
 
   if (self == NULL || id_v1 == NULL || id_v2 == NULL) {
     return BadArgumentError;
@@ -391,12 +401,14 @@ int32_t remove_allowed(graph_t *self, const char *id_v1, const char *id_v2,
   }
 
   edge_t *curr_v1 = get_head(v1);
-  while (get_end(curr_v1) != v2) {
+  while (curr_v1 != NULL &&
+         (get_end(curr_v1) != v2 || id != get_edge_id(curr_v1))) {
     curr_v1 = get_next(curr_v1);
   }
 
   edge_t *curr_v2 = get_head(v2);
-  while (get_end(curr_v2) != v1) {
+  while (curr_v2 != NULL &&
+         (get_end(curr_v2) != v1 || id != get_edge_id(curr_v2))) {
     curr_v2 = get_next(curr_v2);
   }
 
@@ -574,15 +586,16 @@ int32_t print_edges_graphviz(graph_t *self, vertice_t *v, FILE *ostream) {
       fprintf(ostream, "\t\"%s [%lu]\"", get_id(v), get_port(v));
       fprintf(ostream, "->");
       fprintf(ostream, "\"%s [%lu]\" [dir=none", get_id(end), get_port(end));
+      fprintf(ostream, ", label=\"%lu", get_edge_id(curr));
       if (get_allowed_size(curr) > 0) {
-        fprintf(ostream, ", label=\"[");
+        fprintf(ostream, " [");
         for (uint64_t i = 0; i < get_allowed_size(curr) - 1; i++) {
-          fprintf(ostream, "%lu ", get_allowed_i(curr, i));
+          fprintf(ostream, "%lu/", get_allowed_i(curr, i));
         }
-        fprintf(ostream, "%lu]\"",
+        fprintf(ostream, "%lu]",
                 get_allowed_i(curr, get_allowed_size(curr) - 1));
       }
-      fprintf(ostream, "]\n");
+      fprintf(ostream, "\"]\n");
     }
 
     curr = get_next(curr);
@@ -591,7 +604,8 @@ int32_t print_edges_graphviz(graph_t *self, vertice_t *v, FILE *ostream) {
   return EXIT_SUCCESS;
 }
 
-int32_t shortest_path(graph_t *self, const char *id_v1, const char *id_v2) {
+int32_t shortest_path(graph_t *self, const char *id_v1, const char *id_v2,
+                      uint64_t port) {
   if (self == NULL || id_v1 == NULL || id_v2 == NULL) {
     return BadArgumentError;
   }
@@ -635,7 +649,7 @@ int32_t shortest_path(graph_t *self, const char *id_v1, const char *id_v2) {
     }
   }
 
-  bellman_ford(self, distances, paths);
+  bellman_ford(self, distances, paths, port);
   print_shortest_path(self, v1, v2, index_v1, index_v2, paths);
   free(distances);
   free(paths);
@@ -675,7 +689,8 @@ int32_t print_shortest_path(graph_t *self, vertice_t *v1, vertice_t *v2,
   return EXIT_SUCCESS;
 }
 
-int32_t bellman_ford(graph_t *self, uint64_t *distances, vertice_t **paths) {
+int32_t bellman_ford(graph_t *self, uint64_t *distances, vertice_t **paths,
+                     uint64_t port) {
   if (self == NULL || distances == NULL || paths == NULL) {
     return BadArgumentError;
   }
@@ -687,16 +702,14 @@ int32_t bellman_ford(graph_t *self, uint64_t *distances, vertice_t **paths) {
         edge_t *curr = get_head(v);
 
         while (curr != NULL) {
-          if (get_port(v) == get_port(get_end(curr))) {
-            uint64_t port = get_port(v);
-            uint64_t sz = get_allowed_size(curr);
-            for (uint64_t k = 0; k < sz; k++) {
-              if (get_allowed_i(curr, k) == port) {
-                graph_relax(self, v, get_end(curr), distances, paths);
-                break;
-              }
+          uint64_t sz = get_allowed_size(curr);
+          for (uint64_t k = 0; k < sz; k++) {
+            if (get_allowed_i(curr, k) == port) {
+              graph_relax(self, v, get_end(curr), distances, paths);
+              break;
             }
           }
+
           curr = get_next(curr);
         }
       }
@@ -740,7 +753,7 @@ int32_t graph_relax(graph_t *self, vertice_t *v1, vertice_t *v2,
 }
 
 int32_t graph_print_BFS(graph_t *self, vertice_t *v, uint64_t *distances,
-                        vertice_t **paths) {
+                        vertice_t **paths, uint64_t port) {
 
   if (self == NULL || v == NULL || distances == NULL || paths == NULL) {
     return BadArgumentError;
@@ -748,14 +761,15 @@ int32_t graph_print_BFS(graph_t *self, vertice_t *v, uint64_t *distances,
 
   uint64_t min = INT64_MAX;
   for (uint64_t i = 0; i < get_size(self); i++) {
-    if (paths[i] != NULL && distances[i] < min && paths[i] != v) {
+    if (paths[i] != NULL && distances[i] < min && paths[i] != v &&
+        get_port(paths[i]) == port) {
       min = distances[i];
     }
   }
 
   printf("\nClosest computers to %s [%lu]: \n", get_id(v), get_port(v));
   for (uint64_t i = 0; i < get_size(self); i++) {
-    if (min == distances[i]) {
+    if (min == distances[i] && get_port(paths[i]) == port) {
       printf("<%s [%lu]> - %lu\n", get_id(paths[i]), get_port(paths[i]), min);
     }
   }
@@ -763,7 +777,8 @@ int32_t graph_print_BFS(graph_t *self, vertice_t *v, uint64_t *distances,
   return EXIT_SUCCESS;
 }
 
-int32_t graph_traverse(graph_t *self, const char *id) {
+int32_t graph_traverse(graph_t *self, const char *id, uint64_t port,
+                       uint64_t allowed) {
   if (self == NULL || id == NULL) {
     return BadArgumentError;
   }
@@ -804,8 +819,8 @@ int32_t graph_traverse(graph_t *self, const char *id) {
     }
   }
 
-  graph_BFS_allowed(self, v, distances, colors);
-  graph_print_BFS(self, v, distances, paths);
+  graph_BFS_allowed(self, v, distances, colors, allowed);
+  graph_print_BFS(self, v, distances, paths, port);
 
   free(distances);
   free(paths);
@@ -815,7 +830,7 @@ int32_t graph_traverse(graph_t *self, const char *id) {
 }
 
 int32_t graph_BFS_allowed(graph_t *self, vertice_t *v, uint64_t *distances,
-                          int32_t *colors) {
+                          int32_t *colors, uint64_t allowed) {
   char *id = get_id(v);
 
   uint64_t cnt = 0;
@@ -855,34 +870,32 @@ int32_t graph_BFS_allowed(graph_t *self, vertice_t *v, uint64_t *distances,
     while (curr != NULL) {
       vertice_t *end = get_end(curr);
 
-      if (get_port(end) == get_port(c)) {
-        uint64_t port = get_port(end);
-        int32_t flag = False;
-        for (uint64_t j = 0; j < get_allowed_size(curr) && !flag; j++) {
-          if (port == get_allowed_i(curr, j)) {
-            flag = True;
-          }
-        }
-
-        if (flag == True) {
-          uint64_t ind_v2 = 0;
-          for (uint64_t i = 0; i < get_capacity(self); i++) {
-            vertice_t *checking = get_vertices(self, i);
-            if (get_state(checking) == Busy) {
-              if (strcmp(get_id(end), get_id(checking)) == EXIT_SUCCESS) {
-                break;
-              }
-              ind_v2++;
-            }
-          }
-
-          if (colors[ind_v2] == WHITE) {
-            colors[ind_v2] = GREY;
-            distances[ind_v2] = distances[ind_v1] + 1;
-            queue_push(q, get_id(end));
-          }
+      int32_t flag = False;
+      for (uint64_t j = 0; j < get_allowed_size(curr) && !flag; j++) {
+        if (allowed == get_allowed_i(curr, j)) {
+          flag = True;
         }
       }
+
+      if (flag == True) {
+        uint64_t ind_v2 = 0;
+        for (uint64_t i = 0; i < get_capacity(self); i++) {
+          vertice_t *checking = get_vertices(self, i);
+          if (get_state(checking) == Busy) {
+            if (strcmp(get_id(end), get_id(checking)) == EXIT_SUCCESS) {
+              break;
+            }
+            ind_v2++;
+          }
+        }
+
+        if (colors[ind_v2] == WHITE) {
+          colors[ind_v2] = GREY;
+          distances[ind_v2] = distances[ind_v1] + 1;
+          queue_push(q, get_id(end));
+        }
+      }
+
       curr = get_next(curr);
     }
     colors[ind_v1] = BLACK;
@@ -1040,6 +1053,7 @@ int32_t graph_special(graph_t *self) {
 
   return EXIT_SUCCESS;
 }
+
 /*--------------------------------------*/
 
 /*----------| ADDITIONAL FUNCTIONS |----------*/
@@ -1167,6 +1181,14 @@ edge_t *get_head(const vertice_t *self) {
   return self->head;
 }
 
+uint64_t get_edge_id(const edge_t *self) {
+  if (self == NULL) {
+    return 0;
+  }
+
+  return self->id;
+}
+
 vertice_t *get_end(const edge_t *self) {
   if (self == NULL) {
     return NULL;
@@ -1277,6 +1299,16 @@ int32_t set_head(vertice_t *self, edge_t *head) {
   }
 
   self->head = head;
+
+  return EXIT_SUCCESS;
+}
+
+int32_t set_edge_id(edge_t *self, uint64_t id) {
+  if (self == NULL) {
+    return BadArgumentError;
+  }
+
+  self->id = id;
 
   return EXIT_SUCCESS;
 }
